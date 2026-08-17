@@ -1,77 +1,57 @@
-# CGWB Runoff & Peak Runoff Web Tool
+# Runoff Engineering Toolkit — Kaushal Gadariya
 
-A dependency-free, GitHub Pages-ready calculator for **runoff volume** and **peak runoff** based on the methods and tables used from the Central Ground Water Board (CGWB), *Manual on Artificial Recharge of Ground Water* (September 2007), Chapter 4: **Source Water**.
+A GitHub Pages-ready browser tool for runoff volume and peak runoff calculations based on the **CGWB Manual on Artificial Recharge of Ground Water (2007), Chapter 4**.
 
-## What it calculates
+**Branding:** Kaushal Gadariya — Soil & Water Conservation Engineer
 
-### Runoff volume
-- Direct rainfall-runoff / Curve Number method — Table 4.14 + rainfall-runoff equations
-- Simple runoff coefficient method `R = K × P` — Table 4.4
-- Barlow event runoff — Tables 4.5 and 4.7
-- Strange daily runoff — Table 4.8(b)
-- Binnie annual runoff — Table 4.3
-- Antecedent Moisture Condition — Table 4.13
+## Major v2 improvements
 
-### Peak runoff
-- Rational Method: `Qp = C × I × A / 3.6`
-- Kirpich time of concentration
-- Runoff coefficient `C` — Table 4.15
-- Dickens empirical check — Table 4.18
-- Ryves empirical check — Table 4.19
-- Ingle empirical check
+- All user-facing areas are in **hectares (ha)**.
+- Runoff volume conversion: `Volume (m³) = runoff depth (mm) × area (ha) × 10`.
+- Rational Method in hectare form: `Qp = C × I × A(ha) / 360`.
+- Dickens, Ryves and Ingle convert hectares to km² internally because the manual defines their area input in km².
+- Quick Estimate / Detailed Engineering modes.
+- Project and catchment metadata for reporting.
+- Method-selection assistant and calculation status checks.
+- Calculation traces with substituted equations.
+- Input warnings and area-balance checks.
+- Catchment composition and rainfall-duration visualizations.
+- Rainfall sensitivity slider.
+- Before/after treatment scenario using **user-entered** CN and C values.
+- Storage capture comparison.
+- User-entered return-period comparison table.
+- Save and compare scenarios in browser local storage.
+- Printable technical report and CSV export.
+- Personal branding in header, footer and report.
 
 ## Run locally
 
-No build step is required.
+No build step is required. Open `index.html` directly, or run a simple local server:
 
 ```bash
 python -m http.server 8000
 ```
 
-Open `http://localhost:8000`.
+Then browse to `http://localhost:8000`.
 
-You can also run the calculation tests:
+## Deploy to GitHub Pages
+
+1. Create a GitHub repository.
+2. Upload all files in this folder to the repository root.
+3. Open **Settings → Pages**.
+4. Select **Deploy from a branch**.
+5. Choose `main` and `/ (root)`.
+6. Save.
+
+## Tests
 
 ```bash
 npm test
+npm run check
 ```
 
-No npm packages are installed or required.
+The tests include the CGWB worked Rational Method example converted to hectares: **500 ha** instead of 5 km², reproducing approximately **54.14 m³/s**.
 
-## Deploy on GitHub Pages
+## Engineering limitation
 
-1. Create a new GitHub repository.
-2. Copy these files to the repository root and push to the `main` branch.
-3. In GitHub, open **Settings → Pages**.
-4. Under **Build and deployment**, choose **Deploy from a branch**.
-5. Select branch **main** and folder **/(root)**, then save.
-
-The site is static, so no server, database, API key, or secret is required.
-
-## Project structure
-
-```text
-.
-├── index.html       # UI
-├── styles.css       # Responsive styling
-├── data.js          # Transcribed CGWB reference data used by the calculator
-├── calc.js          # Pure calculation functions
-├── app.js           # UI state, tables, dashboard, CSV export
-├── manual-basis.md  # Source/method notes and limitations
-├── package.json     # Test / local serve scripts; no dependencies
-└── tests/
-    └── calc.test.js # Calculation checks including the manual peak example
-```
-
-## Important limitations
-
-- The initial duration-depth rainfall series is the **worked example** from the manual; replace it with site-specific design rainfall for real projects.
-- Table 4.14 is presented in the manual for watershed Condition II. The tool **does not add external AMC-specific CN conversion factors** that are not provided in the cited manual section.
-- Binnie values are only calculated within the manual table range of 500–1100 mm.
-- Strange daily runoff is only calculated over the table range and available ground-state values.
-- Dickens and Ryves are empirical relationships intended for regions where those relationships apply.
-- This tool is a calculation aid and does not replace engineering review, field investigation, approved design criteria, or applicable regulation.
-
-## Data privacy
-
-All calculations run in the browser. The tool sends no data anywhere and uses `localStorage` only to retain the user's current inputs on that device.
+This repository is a calculation aid. It does not replace field investigation, approved design criteria, hydraulic routing/spillway design, competent engineering review, or current statutory requirements.
