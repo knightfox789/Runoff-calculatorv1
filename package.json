@@ -1,1 +1,10 @@
-{"name":"kaushal-gadariya-runoff-tool","version":"2.0.0","private":true,"description":"GitHub Pages-ready runoff volume and peak runoff engineering calculator based on CGWB Manual (2007).","scripts":{"test":"node tests/calc.test.js","check":"node --check calc.js && node --check app.js && node --check data.js"}}
+{
+  "name": "kaushal-gadariya-runoff-dashboard",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Simple GitHub Pages-ready runoff volume and peak runoff dashboard based on CGWB Manual (2007).",
+  "scripts": {
+    "test": "node tests/calc.test.js",
+    "check": "node --check calc.js && node --check app.js && node --check data.js"
+  }
+}

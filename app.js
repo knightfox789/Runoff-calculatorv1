@@ -1,167 +1,293 @@
-const D = window.CGWB_DATA;
-const C = window.RunoffCalc;
-const STORAGE_KEY = 'kg-runoff-tool-v2';
-const SCENARIO_KEY = 'kg-runoff-scenarios-v2';
+(() => {
+  'use strict';
+  const D = window.CGWB_DATA;
+  const C = window.RunoffCalc;
+  const $ = (id) => document.getElementById(id);
+  const num = (id) => {
+    const v = Number($(id)?.value);
+    return Number.isFinite(v) ? v : null;
+  };
+  const fmt = (v, d = 2) => Number.isFinite(v) ? v.toLocaleString(undefined, {maximumFractionDigits:d, minimumFractionDigits:d}) : '—';
+  const fmt0 = (v) => Number.isFinite(v) ? Math.round(v).toLocaleString() : '—';
 
-const today = () => new Date().toISOString().slice(0,10);
-const defaultState = () => ({
-  mode:'quick', goal:'event-volume',
-  project:{projectName:'',siteName:'',watershedName:'',blockName:'',districtName:'',stateName:'',structureType:'Check Dam',structureId:'',preparedBy:'Kaushal Gadariya',latitude:'',longitude:'',calcDate:today(),rainfallStation:'',rainfallSource:'User supplied',returnPeriodNote:''},
-  common:{areaHa:500,eventRain:100,annualRain:900,antecedentRain:2,season:'Growing',soilRegime:'General / non-black soil',storageCapacity:50000},
-  cnZones:[{areaHa:200,landUse:'Row Crops',treatment:'Straight Row',condition:'Good',soilGroup:'B'},{areaHa:300,landUse:'Pasture or Range',treatment:'-',condition:'Fair',soilGroup:'B'}],
-  coefficient:{areaType:'Parks, farms, Pastures',K:0.20}, barlow:{class:'C',nature:'Heavy'}, strange:{rain:50,groundState:'Damp',adjustment:0},
-  peak:{lengthM:1950,elevationM:11.7,zones:[{areaHa:200,landUse:'Agricultural land',slopeRange:'0-5',soilType:'Sandy Loam',cOverride:0.2},{areaHa:300,landUse:'Agricultural land',slopeRange:'0-5',soilType:'Loam / Loam Clay',cOverride:0.7}],rainfall:D.rainfallExample.map(([duration,depth])=>({duration,depth})),dickensIndex:3,ryvesIndex:2},
-  sensitivityPct:0,
-  treatment:{beforeCN:'',afterCN:'',beforeC:'',afterC:''},
-  returnRows:[{rp:'10-year',rain:80,intensity:65},{rp:'25-year',rain:100,intensity:78},{rp:'50-year',rain:120,intensity:90}]
-});
-let state = loadState(); let latest = {};
+  const idsToPersist = [
+    'projectName','siteName','districtName','stateName','structureType','structureId',
+    'areaHa','eventRain','annualRain','antecedentRain','season','soilRegime',
+    'cnLandUse','cnTreatment','cnCondition','soilGroup','cLandUse','slopeRange','soilType','rainIntensity',
+    'lengthM','elevationM','coeffAreaType','coeffK','barlowClass','barlowNature','strangeRain','groundState','dickensRegion','ryvesRegion'
+  ];
 
-function deepMerge(base, extra){
-  if(!extra || typeof extra!=='object') return base;
-  for(const k of Object.keys(extra)){
-    if(extra[k] && typeof extra[k]==='object' && !Array.isArray(extra[k]) && base[k] && typeof base[k]==='object' && !Array.isArray(base[k])) deepMerge(base[k],extra[k]);
-    else base[k]=extra[k];
+  let last = null;
+
+  function option(value, label=value) {
+    const o = document.createElement('option');
+    o.value = value; o.textContent = label; return o;
   }
-  return base;
-}
-function loadState(){try{const raw=localStorage.getItem(STORAGE_KEY);return raw?deepMerge(defaultState(),JSON.parse(raw)):defaultState();}catch{return defaultState();}}
-function saveState(){localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}
-function fmt(v,d=2){return Number.isFinite(v)?new Intl.NumberFormat(undefined,{maximumFractionDigits:d}).format(v):'—';}
-function pct(v,d=1){return Number.isFinite(v)?`${fmt(v,d)}%`:'—';}
-function htmlEscape(s){return String(s??'').replace(/[&<>'"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[m]));}
-function unique(arr){return [...new Set(arr)];}
-function optionList(values,selected){return values.map(v=>`<option ${String(v)===String(selected)?'selected':''}>${htmlEscape(v)}</option>`).join('');}
-function resultBox(label,value,unit='',cls=''){return `<div class="result-box ${cls}"><span>${label}</span><strong>${value}</strong>${unit?`<span>${unit}</span>`:''}</div>`;}
-function eq(lines){return lines.map(x=>`<div class="equation">${htmlEscape(x)}</div>`).join('');}
+  function fillSelect(el, values, preferred) {
+    const old = preferred ?? el.value;
+    el.innerHTML = '';
+    values.forEach(v => el.appendChild(option(Array.isArray(v)?v[0]:v, Array.isArray(v)?v[1]:v)));
+    if ([...el.options].some(o=>o.value===old)) el.value = old;
+  }
 
-function bind(id,obj,key,type='number'){
-  const el=document.getElementById(id);if(!el)return;el.value=obj[key]??'';
-  const event=el.tagName==='SELECT'?'change':'input';el.addEventListener(event,()=>{obj[key]=type==='number'?(el.value===''?'':Number(el.value)):el.value;recalculate();});
-}
-function initTabs(){document.querySelectorAll('.tab').forEach(btn=>btn.addEventListener('click',()=>showTab(btn.dataset.tab)));}
-function showTab(id){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===id));}
-function applyMode(){document.body.classList.toggle('quick-mode',state.mode==='quick');document.getElementById('modeSelect').value=state.mode;}
+  function initSelects() {
+    const cnLandUses = [...new Set(D.cnRows.map(r=>r[0]))];
+    fillSelect($('cnLandUse'), cnLandUses, 'Row Crops');
+    updateTreatments('Straight Row','Good');
 
-function initStaticInputs(){
-  document.getElementById('modeSelect').value=state.mode;document.getElementById('modeSelect').addEventListener('change',e=>{state.mode=e.target.value;applyMode();saveState();});
-  document.getElementById('goalSelect').value=state.goal;document.getElementById('goalSelect').addEventListener('change',e=>{state.goal=e.target.value;recalculate();});
-  [['projectName','projectName'],['siteName','siteName'],['watershedName','watershedName'],['blockName','blockName'],['districtName','districtName'],['stateName','stateName'],['structureType','structureType'],['structureId','structureId'],['preparedBy','preparedBy'],['latitude','latitude'],['longitude','longitude'],['calcDate','calcDate'],['rainfallStation','rainfallStation'],['rainfallSource','rainfallSource'],['returnPeriodNote','returnPeriodNote']].forEach(([id,key])=>bind(id,state.project,key,'text'));
-  [['areaHa','areaHa'],['eventRain','eventRain'],['annualRain','annualRain'],['antecedentRain','antecedentRain'],['storageCapacity','storageCapacity']].forEach(([id,key])=>bind(id,state.common,key));
-  bind('season',state.common,'season','text');bind('soilRegime',state.common,'soilRegime','text');
-  bind('coeffK',state.coefficient,'K');bind('strangeRain',state.strange,'rain');bind('strangeAdjust',state.strange,'adjustment');bind('lengthM',state.peak,'lengthM');bind('elevationM',state.peak,'elevationM');
-  bind('beforeCN',state.treatment,'beforeCN');bind('afterCN',state.treatment,'afterCN');bind('beforeC',state.treatment,'beforeC');bind('afterC',state.treatment,'afterC');
-  const coeffArea=document.getElementById('coeffAreaType');coeffArea.innerHTML=optionList(Object.keys(D.coefficientAreas),state.coefficient.areaType);coeffArea.addEventListener('change',()=>{state.coefficient.areaType=coeffArea.value;const [lo,hi]=D.coefficientAreas[coeffArea.value];state.coefficient.K=(lo+hi)/2;document.getElementById('coeffK').value=state.coefficient.K;recalculate();});
-  const bclass=document.getElementById('barlowClass');bclass.innerHTML=optionList(Object.keys(D.barlowClasses),state.barlow.class);bclass.addEventListener('change',()=>{state.barlow.class=bclass.value;recalculate();});
-  document.getElementById('barlowNature').value=state.barlow.nature;document.getElementById('barlowNature').addEventListener('change',e=>{state.barlow.nature=e.target.value;recalculate();});
-  document.getElementById('groundState').value=state.strange.groundState;document.getElementById('groundState').addEventListener('change',e=>{state.strange.groundState=e.target.value;recalculate();});
-  const dick=document.getElementById('dickensRegion');dick.innerHTML=D.peakConstants.dickens.map((x,i)=>`<option value="${i}" ${i===state.peak.dickensIndex?'selected':''}>${htmlEscape(x[0])} — Cd ${x[1]}</option>`).join('');dick.addEventListener('change',()=>{state.peak.dickensIndex=Number(dick.value);recalculate();});
-  const ry=document.getElementById('ryvesRegion');ry.innerHTML=D.peakConstants.ryves.map((x,i)=>`<option value="${i}" ${i===state.peak.ryvesIndex?'selected':''}>${htmlEscape(x[0])} — Cr ${x[1]}</option>`).join('');ry.addEventListener('change',()=>{state.peak.ryvesIndex=Number(ry.value);recalculate();});
-  document.getElementById('sensitivityPct').value=state.sensitivityPct;document.getElementById('sensitivityPct').addEventListener('input',e=>{state.sensitivityPct=Number(e.target.value);recalculate();});
-}
+    const coeffs = Object.keys(D.coefficientAreas);
+    fillSelect($('coeffAreaType'), coeffs, 'Parks, farms, Pastures');
+    updateKDefault();
 
-function cnRowHtml(z,i){const lands=unique(D.cnRows.map(r=>r[0]));const treatments=unique(D.cnRows.filter(r=>r[0]===z.landUse).map(r=>r[1]));const conds=unique(D.cnRows.filter(r=>r[0]===z.landUse&&r[1]===z.treatment).map(r=>r[2]));const cn=C.cnValue(D,z.landUse,z.treatment,z.condition,z.soilGroup);return `<tr data-i="${i}"><td><input data-k="areaHa" type="number" min="0" step="0.1" value="${z.areaHa??''}"></td><td><select data-k="landUse">${optionList(lands,z.landUse)}</select></td><td><select data-k="treatment">${optionList(treatments,z.treatment)}</select></td><td><select data-k="condition">${optionList(conds,z.condition)}</select></td><td><select data-k="soilGroup">${optionList(['A','B','C','D'],z.soilGroup)}</select></td><td class="auto-value">${fmt(cn,0)}</td><td><button class="delete-row">×</button></td></tr>`;}
-function renderCnTable(){const tb=document.querySelector('#cnTable tbody');tb.innerHTML=state.cnZones.map(cnRowHtml).join('');tb.querySelectorAll('tr').forEach(tr=>{const i=Number(tr.dataset.i);tr.querySelectorAll('input,select').forEach(el=>el.addEventListener('change',()=>{const k=el.dataset.k;state.cnZones[i][k]=el.type==='number'?Number(el.value):el.value;if(k==='landUse'){const row=D.cnRows.find(r=>r[0]===el.value);state.cnZones[i].treatment=row?.[1]??'-';state.cnZones[i].condition=row?.[2]??'-';}else if(k==='treatment'){const row=D.cnRows.find(r=>r[0]===state.cnZones[i].landUse&&r[1]===el.value);state.cnZones[i].condition=row?.[2]??'-';}renderCnTable();recalculate();}));tr.querySelector('.delete-row').addEventListener('click',()=>{state.cnZones.splice(i,1);renderCnTable();recalculate();});});}
+    fillSelect($('barlowClass'), Object.keys(D.barlowClasses), 'C');
+    fillSelect($('dickensRegion'), D.peakConstants.dickens.map(([name,val])=>[String(val), `${name} — Cd ${val}`]), '14.28');
+    fillSelect($('ryvesRegion'), D.peakConstants.ryves.map(([name,val])=>[String(val), `${name} — Cr ${val}`]), '10.2');
+  }
 
-function rationalRowHtml(z,i){const lands=unique(D.rationalC.map(r=>r[0]));const slopes=unique(D.rationalC.filter(r=>r[0]===z.landUse).map(r=>r[1]));const soils=unique(D.rationalC.filter(r=>r[0]===z.landUse&&r[1]===z.slopeRange).map(r=>r[2]));const auto=C.rationalCValue(D,z.landUse,z.slopeRange,z.soilType);const used=(z.cOverride!==''&&Number.isFinite(Number(z.cOverride)))?Number(z.cOverride):auto;return `<tr data-i="${i}"><td><input data-k="areaHa" type="number" min="0" step="0.1" value="${z.areaHa??''}"></td><td><select data-k="landUse">${optionList(lands,z.landUse)}</select></td><td><select data-k="slopeRange">${optionList(slopes,z.slopeRange)}</select></td><td><select data-k="soilType">${optionList(soils,z.soilType)}</select></td><td class="auto-value">${fmt(auto,2)}</td><td><input data-k="cOverride" type="number" min="0" max="1" step="0.01" value="${z.cOverride??''}" placeholder="auto"></td><td class="auto-value">${fmt(used,2)}</td><td><button class="delete-row">×</button></td></tr>`;}
-function renderRationalTable(){const tb=document.querySelector('#rationalTable tbody');tb.innerHTML=state.peak.zones.map(rationalRowHtml).join('');tb.querySelectorAll('tr').forEach(tr=>{const i=Number(tr.dataset.i);tr.querySelectorAll('input,select').forEach(el=>el.addEventListener('change',()=>{const k=el.dataset.k;state.peak.zones[i][k]=el.type==='number'?(el.value===''?'':Number(el.value)):el.value;if(k==='landUse'){const row=D.rationalC.find(r=>r[0]===el.value);state.peak.zones[i].slopeRange=row?.[1]??'0-5';state.peak.zones[i].soilType=row?.[2]??'Sandy Loam';}else if(k==='slopeRange'){const row=D.rationalC.find(r=>r[0]===state.peak.zones[i].landUse&&r[1]===el.value);state.peak.zones[i].soilType=row?.[2]??'Sandy Loam';}renderRationalTable();recalculate();}));tr.querySelector('.delete-row').addEventListener('click',()=>{state.peak.zones.splice(i,1);renderRationalTable();recalculate();});});}
+  function updateTreatments(preferredTreatment, preferredCondition) {
+    const land = $('cnLandUse').value;
+    const treatments = [...new Set(D.cnRows.filter(r=>r[0]===land).map(r=>r[1]))];
+    fillSelect($('cnTreatment'), treatments, preferredTreatment);
+    updateConditions(preferredCondition);
+  }
+  function updateConditions(preferredCondition) {
+    const land = $('cnLandUse').value, treatment = $('cnTreatment').value;
+    const conditions = [...new Set(D.cnRows.filter(r=>r[0]===land && r[1]===treatment).map(r=>r[2]))];
+    fillSelect($('cnCondition'), conditions, preferredCondition);
+  }
+  function updateKDefault() {
+    const range = D.coefficientAreas[$('coeffAreaType').value];
+    if (!range) return;
+    $('coeffK').value = ((range[0]+range[1])/2).toFixed(2);
+  }
 
-function renderRainfallTable(){const tb=document.querySelector('#rainfallTable tbody');tb.innerHTML=state.peak.rainfall.map((r,i)=>`<tr data-i="${i}"><td><input data-k="duration" type="number" min="0" step="1" value="${r.duration}"></td><td><input data-k="depth" type="number" min="0" step="0.1" value="${r.depth}"></td><td><button class="delete-row">×</button></td></tr>`).join('');tb.querySelectorAll('tr').forEach(tr=>{const i=Number(tr.dataset.i);tr.querySelectorAll('input').forEach(el=>el.addEventListener('change',()=>{state.peak.rainfall[i][el.dataset.k]=Number(el.value);state.peak.rainfall.sort((a,b)=>a.duration-b.duration);renderRainfallTable();recalculate();}));tr.querySelector('.delete-row').addEventListener('click',()=>{state.peak.rainfall.splice(i,1);renderRainfallTable();recalculate();});});}
-function renderReturnTable(){const tb=document.querySelector('#returnTable tbody');tb.innerHTML=state.returnRows.map((r,i)=>`<tr data-i="${i}"><td><input data-k="rp" type="text" value="${htmlEscape(r.rp)}"></td><td><input data-k="rain" type="number" min="0" step="1" value="${r.rain}"></td><td><input data-k="intensity" type="number" min="0" step="1" value="${r.intensity??''}"></td><td class="auto-value" data-out="volume">—</td><td class="auto-value" data-out="peak">—</td><td><button class="delete-row">×</button></td></tr>`).join('');tb.querySelectorAll('tr').forEach(tr=>{const i=Number(tr.dataset.i);tr.querySelectorAll('input').forEach(el=>el.addEventListener('change',()=>{state.returnRows[i][el.dataset.k]=el.type==='number'?(el.value===''?'':Number(el.value)):el.value;recalculate();}));tr.querySelector('.delete-row').addEventListener('click',()=>{state.returnRows.splice(i,1);renderReturnTable();recalculate();});});}
+  function selectedCN() {
+    return C.cnValue(D,$('cnLandUse').value,$('cnTreatment').value,$('cnCondition').value,$('soilGroup').value);
+  }
+  function selectedC() {
+    return C.rationalCValue(D,$('cLandUse').value,$('slopeRange').value,$('soilType').value);
+  }
 
-function barChart(id,items,unit,earth=false){const el=document.getElementById(id);const valid=items.filter(x=>Number.isFinite(x.value));if(!valid.length){el.innerHTML='<div class="empty-chart">Enter inputs to view comparison.</div>';return;}const max=Math.max(...valid.map(x=>Math.abs(x.value)),1);el.innerHTML=valid.map(x=>`<div class="bar-row"><div class="bar-label">${htmlEscape(x.label)}</div><div class="bar-track"><div class="bar-fill ${earth?'earth':''}" style="width:${Math.max(1,Math.abs(x.value)/max*100)}%"></div></div><div class="bar-value">${fmt(x.value)} ${unit}</div></div>`).join('');}
-function svgRainfallChart(result){const el=document.getElementById('rainfallChart');const pts=state.peak.rainfall.filter(p=>Number.isFinite(Number(p.duration))&&Number.isFinite(Number(p.depth))).sort((a,b)=>a.duration-b.duration);if(pts.length<2){el.innerHTML='<div class="empty-chart">Add at least two rainfall points.</div>';return;}const W=640,H=250,pad=42,maxX=Math.max(...pts.map(p=>p.duration)),maxY=Math.max(...pts.map(p=>p.depth));const x=v=>pad+(v/maxX)*(W-pad*1.5);const y=v=>H-pad-(v/maxY)*(H-pad*1.6);const poly=pts.map(p=>`${x(p.duration)},${y(p.depth)}`).join(' ');const circles=pts.map(p=>`<circle cx="${x(p.duration)}" cy="${y(p.depth)}" r="4" fill="#176b57"/><text x="${x(p.duration)}" y="${y(p.depth)-8}" text-anchor="middle" font-size="10">${p.depth}</text>`).join('');const tc=Number.isFinite(result.Tc)?x(Math.min(result.Tc,maxX)):null;el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Rainfall duration-depth chart"><line x1="${pad}" y1="${H-pad}" x2="${W-pad/2}" y2="${H-pad}" stroke="#9aaba5"/><line x1="${pad}" y1="${pad/2}" x2="${pad}" y2="${H-pad}" stroke="#9aaba5"/><polyline points="${poly}" fill="none" stroke="#2d8f74" stroke-width="3"/>${circles}${tc?`<line x1="${tc}" y1="${pad/2}" x2="${tc}" y2="${H-pad}" stroke="#8c6a3d" stroke-width="2" stroke-dasharray="5,4"/><text x="${tc+5}" y="${pad}" font-size="11" fill="#8c6a3d">Tc ${fmt(result.Tc,1)} min</text>`:''}<text x="${W/2}" y="${H-6}" text-anchor="middle" font-size="11">Duration (min)</text><text transform="translate(12 ${H/2}) rotate(-90)" text-anchor="middle" font-size="11">Rainfall depth (mm)</text></svg>`;}
+  function calcAll() {
+    const areaHa = num('areaHa'), eventRain = num('eventRain'), annualRain = num('annualRain');
+    const amc = C.calcAMC(num('antecedentRain'), $('season').value);
+    const cn = selectedCN();
+    const runoffC = selectedC();
 
-function compute(){
-  const amc=C.calcAMC(state.common.antecedentRain,state.common.season);
-  const cn=C.cnRunoff({data:D,rainfallMm:state.common.eventRain,zones:state.cnZones,soilRegime:state.common.soilRegime,amc});
-  const coeff=C.coefficientRunoff({data:D,rainfallMm:state.common.eventRain,areaHa:state.common.areaHa,areaType:state.coefficient.areaType,K:state.coefficient.K});
-  const barlow=C.barlowRunoff({data:D,rainfallMm:state.common.eventRain,areaHa:state.common.areaHa,catchmentClass:state.barlow.class,rainfallNature:state.barlow.nature});
-  const strange=C.strangeRunoff({data:D,dailyRainfallMm:state.strange.rain,areaHa:state.common.areaHa,groundState:state.strange.groundState,adjustmentPct:state.strange.adjustment});
-  const binnie=C.binnieRunoff({data:D,annualRainfallMm:state.common.annualRain,areaHa:state.common.areaHa});
-  const rational=C.rationalPeak({data:D,lengthM:state.peak.lengthM,elevationDiffM:state.peak.elevationM,rainfallPairs:state.peak.rainfall.map(r=>[r.duration,r.depth]),zones:state.peak.zones});
-  const dick=D.peakConstants.dickens[state.peak.dickensIndex]?.[1], ry=D.peakConstants.ryves[state.peak.ryvesIndex]?.[1];
-  const empirical=C.empiricalPeaks({areaHa:state.common.areaHa,dickensCd:dick,ryvesCr:ry});
-  return {amc,cn,coeff,barlow,strange,binnie,rational,empirical};
-}
+    const cnResult = C.cnRunoff({
+      data:D, rainfallMm:eventRain,
+      zones:[{areaHa, cnOverride:cn}],
+      soilRegime:$('soilRegime').value, amc
+    });
 
-function warningsFor(r){const w=[];const A=Number(state.common.areaHa);if(!(A>0))w.push(['error','Catchment area must be greater than zero.']);if(r.cn.areaHa&&A&&Math.abs(r.cn.areaHa-A)>Math.max(0.5,A*0.01))w.push(['warn',`CN subcatchments total ${fmt(r.cn.areaHa)} ha, not common area ${fmt(A)} ha.`]);if(r.rational.areaHa&&A&&Math.abs(r.rational.areaHa-A)>Math.max(0.5,A*0.01))w.push(['warn',`Rational-method subcatchments total ${fmt(r.rational.areaHa)} ha, not common area ${fmt(A)} ha.`]);if(r.rational.clampedRainfall)w.push(['warn','Time of concentration falls outside the entered rainfall-duration range; rainfall depth was clamped to an end value. Add site-specific data covering Tc.']);if(state.project.rainfallSource==='CGWB worked example')w.push(['warn','CGWB worked-example rainfall is selected. Replace it with site-specific design rainfall for actual project use.']);if(r.coeff.inRange===false)w.push(['warn','Selected K is outside the CGWB Table 4.4 range for the chosen area type.']);if(r.binnie.percent===null)w.push(['warn','Annual rainfall is outside the Binnie Table 4.3 range (500–1100 mm), so the Binnie estimate is unavailable.']);if(A>0&&(A<40||A>80))w.push(['warn',`The manual notes the Rational Method as fairly applicable to small agricultural watersheds of about 40–80 ha. Entered area is ${fmt(A)} ha; confirm method applicability for final design.`]);return w;}
-function renderWarnings(id,w){document.getElementById(id).innerHTML=w.map(([cls,msg])=>`<div class="warning ${cls==='error'?'error':''}">${htmlEscape(msg)}</div>`).join('');}
+    const coeff = C.coefficientRunoff({data:D,rainfallMm:eventRain,areaHa,areaType:$('coeffAreaType').value,K:num('coeffK')});
+    const barlow = C.barlowRunoff({data:D,rainfallMm:eventRain,areaHa,catchmentClass:$('barlowClass').value,rainfallNature:$('barlowNature').value});
+    const strange = C.strangeRunoff({data:D,dailyRainfallMm:num('strangeRain'),areaHa,groundState:$('groundState').value,adjustmentPct:0});
+    const binnie = C.binnieRunoff({data:D,annualRainfallMm:annualRain,areaHa});
 
-function methodAssistant(){const map={
-  'event-volume':['Primary: Direct rainfall–runoff / CN method when land use, treatment and soil group are available.','Use coefficient, Barlow and Strange methods as context-specific empirical comparisons.'],
-  'annual-volume':['Binnie provides an annual empirical runoff estimate within the rainfall range shown in the manual table.','Keep annual runoff separate from event runoff volume.'],
-  'peak':['Primary calculator: Rational Method with Tc, rainfall intensity, weighted C and catchment area.','Dickens, Ryves and Ingle are displayed as empirical regional checks.'],
-  'structure':['Use event runoff volume for water availability/storage screening and peak runoff for hydraulic flow-rate input.','Do not substitute storage capture ratio for spillway or routing design.']};
-  document.getElementById('methodAssistant').innerHTML=map[state.goal].map(x=>`<p>• ${htmlEscape(x)}</p>`).join('');
-}
+    const intensity = num('rainIntensity');
+    const peak = C.rationalPeakFromIntensity({areaHa,C:runoffC,intensity});
+    const tc = C.kirpichTc(num('lengthM'),num('elevationM'));
+    const empirical = C.empiricalPeaks({areaHa,dickensCd:Number($('dickensRegion').value),ryvesCr:Number($('ryvesRegion').value)});
 
-function renderResults(r){
-  document.getElementById('amcOut').textContent=r.amc??'—';
-  document.getElementById('barlowDescription').textContent=D.barlowClasses[state.barlow.class]?.description||'';
-  document.getElementById('cnResults').innerHTML=[resultBox('CN area',fmt(r.cn.areaHa),'ha'),resultBox('Weighted CN',fmt(r.cn.weightedCN,1)),resultBox('Runoff depth',fmt(r.cn.depth),'mm'),resultBox('Runoff volume',fmt(r.cn.volume),'m³')].join('');
-  document.getElementById('coeffResults').innerHTML=[resultBox('K reference',r.coeff.range[0]===null?'—':`${r.coeff.range[0]}–${r.coeff.range[1]}`),resultBox('K check',r.coeff.inRange===null?'—':(r.coeff.inRange?'OK':'CHECK'),'',r.coeff.inRange?'good':'warn'),resultBox('Runoff depth',fmt(r.coeff.depth),'mm'),resultBox('Runoff volume',fmt(r.coeff.volume),'m³')].join('');
-  document.getElementById('barlowResults').innerHTML=[resultBox('Runoff percentage',fmt(r.barlow.percent),'%'),resultBox('Runoff depth',fmt(r.barlow.depth),'mm'),resultBox('Runoff volume',fmt(r.barlow.volume),'m³')].join('');
-  document.getElementById('strangeResults').innerHTML=[resultBox('Interpolated runoff',fmt(r.strange.percent),'%'),resultBox('Adjusted depth',fmt(r.strange.depth),'mm'),resultBox('Runoff volume',fmt(r.strange.volume),'m³')].join('');
-  document.getElementById('binnieResults').innerHTML=[resultBox('Interpolated runoff',fmt(r.binnie.percent),'%'),resultBox('Annual runoff depth',fmt(r.binnie.depth),'mm'),resultBox('Annual runoff volume',fmt(r.binnie.volume),'m³')].join('');
-  document.getElementById('rationalResults').innerHTML=[resultBox('Slope',fmt(r.rational.slope,5)),resultBox('Tc',fmt(r.rational.Tc),'min'),resultBox('Rainfall at Tc',fmt(r.rational.rainfallDepth),'mm'),resultBox('Intensity I',fmt(r.rational.intensity),'mm/h'),resultBox('Weighted C',fmt(r.rational.weightedC,3)),resultBox('Rational area',fmt(r.rational.areaHa),'ha'),resultBox('Peak runoff Qp',fmt(r.rational.peak),'m³/s')].join('');
-  document.getElementById('empiricalResults').innerHTML=[resultBox('Input catchment area',fmt(Number(state.common.areaHa)),'ha'),resultBox('Dickens',fmt(r.empirical.dickens),'m³/s'),resultBox('Ryves',fmt(r.empirical.ryves),'m³/s'),resultBox('Ingle',fmt(r.empirical.ingle),'m³/s')].join('');
-  // traces
-  document.getElementById('cnTrace').innerHTML=eq([`Weighted CN = Σ(Aha × CN) / ΣAha = ${fmt(r.cn.weightedCN,2)}`,`S = 25400/CN - 254 = ${fmt(r.cn.S,2)} mm`,`Ia = ${fmt(r.cn.iaRatio,1)} × S = ${fmt(r.cn.Ia,2)} mm`,`Q = (P-Ia)² / [(P-Ia)+S] = ${fmt(r.cn.depth,2)} mm`,`Volume = Q(mm) × Area(ha) × 10 = ${fmt(r.cn.volume,2)} m³`]);
-  document.getElementById('coeffTrace').innerHTML=eq([`R = K × P = ${fmt(state.coefficient.K,3)} × ${fmt(Number(state.common.eventRain),2)} = ${fmt(r.coeff.depth,2)} mm`,`Volume = R × A(ha) × 10 = ${fmt(r.coeff.volume,2)} m³`]);
-  document.getElementById('barlowTrace').innerHTML=eq([`Runoff % = ${fmt(r.barlow.percent,1)}% for class ${state.barlow.class}, ${state.barlow.nature} rainfall`,`Runoff depth = P × runoff% = ${fmt(r.barlow.depth,2)} mm`,`Volume = depth × A(ha) × 10 = ${fmt(r.barlow.volume,2)} m³`]);
-  document.getElementById('strangeTrace').innerHTML=eq([`Interpolated runoff % = ${fmt(r.strange.percent,2)}%`,`Adjusted runoff depth = rainfall × runoff% × (1 + adjustment/100) = ${fmt(r.strange.depth,2)} mm`,`Volume = depth × A(ha) × 10 = ${fmt(r.strange.volume,2)} m³`]);
-  document.getElementById('binnieTrace').innerHTML=eq([`Interpolated annual runoff % = ${fmt(r.binnie.percent,2)}%`,`Annual runoff depth = annual rainfall × runoff% = ${fmt(r.binnie.depth,2)} mm`,`Annual volume = depth × A(ha) × 10 = ${fmt(r.binnie.volume,2)} m³`]);
-  document.getElementById('rationalTrace').innerHTML=eq([`Slope S = H/L = ${fmt(Number(state.peak.elevationM),2)} / ${fmt(Number(state.peak.lengthM),2)} = ${fmt(r.rational.slope,6)}`,`Tc = 0.01947 L^0.77 S^-0.385 = ${fmt(r.rational.Tc,2)} min`,`I = rainfall depth at Tc × 60 / Tc = ${fmt(r.rational.intensity,2)} mm/h`,`Weighted C = Σ(Aha × C) / ΣAha = ${fmt(r.rational.weightedC,3)}`,`Qp = C × I × A(ha) / 360 = ${fmt(r.rational.peak,3)} m³/s`]);
-}
+    last = {areaHa,eventRain,annualRain,amc,cn,runoffC,cnResult,coeff,barlow,strange,binnie,intensity,peak,tc,empirical};
+    render(last);
+    persist();
+    return last;
+  }
 
-function renderDashboard(r,w){
-  const capture = (Number(state.common.storageCapacity)>0 && r.cn.volume>0) ? Number(state.common.storageCapacity)/r.cn.volume*100 : null;
-  const kpis=[['Catchment area',fmt(Number(state.common.areaHa)),'ha'],['Event runoff volume',fmt(r.cn.volume),'m³ · CN'],['Annual runoff volume',fmt(r.binnie.volume),'m³ · Binnie'],['Peak runoff',fmt(r.rational.peak),'m³/s · Rational'],['Storage capture ratio',pct(capture),'storage / CN volume'],['Weighted CN',fmt(r.cn.weightedCN,1),''],['Weighted C',fmt(r.rational.weightedC,3),''],['Time of concentration',fmt(r.rational.Tc,1),'min'],['AMC',r.amc??'—','']];
-  document.getElementById('kpiGrid').innerHTML=kpis.map(([l,v,u])=>`<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="unit">${u}</div></div>`).join('');
-  barChart('volumeChart',[{label:'CN',value:r.cn.volume},{label:'Coefficient',value:r.coeff.volume},{label:'Barlow',value:r.barlow.volume},{label:'Strange',value:r.strange.volume}], 'm³');
-  barChart('peakChart',[{label:'Rational',value:r.rational.peak},{label:'Dickens',value:r.empirical.dickens},{label:'Ryves',value:r.empirical.ryves},{label:'Ingle',value:r.empirical.ingle}], 'm³/s',true);
-  const comp=state.cnZones.map(z=>({label:z.landUse,value:Number(z.areaHa)}));barChart('compositionChart',comp,'ha');svgRainfallChart(r.rational);
-  methodAssistant();
-  const areaOK=Math.abs((r.cn.areaHa||0)-Number(state.common.areaHa))<=Math.max(.5,Number(state.common.areaHa)*.01)&&Math.abs((r.rational.areaHa||0)-Number(state.common.areaHa))<=Math.max(.5,Number(state.common.areaHa)*.01);
-  const rainOK=!r.rational.clampedRainfall && state.peak.rainfall.length>=2; const complete=Number.isFinite(r.cn.volume)&&Number.isFinite(r.rational.peak);
-  const statuses=[['Inputs',Number(state.common.areaHa)>0&&Number(state.common.eventRain)>=0,'Catchment & rainfall'],['Area balance',areaOK,'Common vs subcatchments'],['Rainfall coverage',rainOK,'Duration data cover Tc'],['Calculation',complete,'Core results available'],['Warnings',w.length===0,`${w.length} warning(s)`],['Data source',state.project.rainfallSource!=='CGWB worked example','Site-specific preferred']];
-  document.getElementById('statusGrid').innerHTML=statuses.map(([l,ok,n])=>`<div class="status ${ok?'good':'warn'}">${htmlEscape(l)}<br><small>${htmlEscape(n)}</small></div>`).join('');
-  renderWarnings('dashboardWarnings',w);
-}
+  function render(r) {
+    $('amcOut').textContent = r.amc ?? '—';
+    $('cnOut').textContent = fmt(r.cn,0);
+    $('cOut').textContent = fmt(r.runoffC,2);
 
-function renderSensitivity(r){const p=state.sensitivityPct;document.getElementById('sensitivityLabel').textContent=`${p>=0?'+':''}${p}%`;const f=1+p/100;const amc=r.amc;const cn=C.cnRunoff({data:D,rainfallMm:Number(state.common.eventRain)*f,zones:state.cnZones,soilRegime:state.common.soilRegime,amc});const scaledRain=state.peak.rainfall.map(x=>[x.duration,x.depth*f]);const peak=C.rationalPeak({data:D,lengthM:state.peak.lengthM,elevationDiffM:state.peak.elevationM,rainfallPairs:scaledRain,zones:state.peak.zones});document.getElementById('sensitivityResults').innerHTML=[resultBox('Scaled event rainfall',fmt(Number(state.common.eventRain)*f),'mm'),resultBox('CN runoff volume',fmt(cn.volume),'m³'),resultBox('Peak runoff',fmt(peak.peak),'m³/s'),resultBox('Change in peak',r.rational.peak?`${p>=0?'+':''}${fmt((peak.peak-r.rational.peak)/r.rational.peak*100,1)}%`:'—')].join('');}
+    $('mainVolume').textContent = fmt0(r.cnResult.volume);
+    $('volumeSubtext').textContent = `Runoff depth ${fmt(r.cnResult.depth,1)} mm · CN ${fmt(r.cn,0)} · AMC ${r.amc ?? '—'}`;
+    $('mainPeak').textContent = fmt(r.peak,2);
+    $('peakSubtext').textContent = `C ${fmt(r.runoffC,2)} · I ${fmt(r.intensity,1)} mm/h · ${fmt(r.areaHa,1)} ha`;
 
-function renderScenarios(r){
-  if(state.treatment.beforeCN===''&&Number.isFinite(r.cn.weightedCN)) state.treatment.beforeCN=C.round(r.cn.weightedCN,1);
-  if(state.treatment.beforeC===''&&Number.isFinite(r.rational.weightedC)) state.treatment.beforeC=C.round(r.rational.weightedC,3);
-  ['beforeCN','beforeC'].forEach(id=>{const el=document.getElementById(id);if(document.activeElement!==el)el.value=state.treatment[id]??'';});
-  const t=C.treatmentScenario({rainfallMm:state.common.eventRain,areaHa:state.common.areaHa,beforeCN:state.treatment.beforeCN,afterCN:state.treatment.afterCN,beforeC:state.treatment.beforeC,afterC:state.treatment.afterC,intensity:r.rational.intensity,soilRegime:state.common.soilRegime,amc:r.amc});
-  document.getElementById('treatmentResults').innerHTML=[resultBox('Before volume',fmt(t.beforeVolume),'m³'),resultBox('After volume',fmt(t.afterVolume),'m³'),resultBox('Volume reduction',pct(t.volumeReductionPct)),resultBox('Before peak',fmt(t.beforePeak),'m³/s'),resultBox('After peak',fmt(t.afterPeak),'m³/s'),resultBox('Peak reduction',pct(t.peakReductionPct))].join('');
-  const cap=Number(state.common.storageCapacity), ratio=cap>0&&r.cn.volume>0?cap/r.cn.volume*100:null;document.getElementById('storageResults').innerHTML=[resultBox('Proposed storage',fmt(cap),'m³'),resultBox('CN event runoff',fmt(r.cn.volume),'m³'),resultBox('Capture ratio',pct(ratio)),resultBox('Uncaptured volume',fmt(Number.isFinite(r.cn.volume)&&cap>=0?Math.max(0,r.cn.volume-cap):null),'m³')].join('');
-  // return rows
-  document.querySelectorAll('#returnTable tbody tr').forEach((tr,i)=>{const row=state.returnRows[i];const rr=C.runoffFromCN({rainfallMm:row.rain,cn:r.cn.weightedCN,soilRegime:state.common.soilRegime,amc:r.amc});const vol=rr.depth===null?null:C.depthAreaToVolume(rr.depth,state.common.areaHa);const peak=C.rationalPeakFromIntensity({areaHa:state.common.areaHa,C:r.rational.weightedC,intensity:row.intensity});tr.querySelector('[data-out="volume"]').textContent=fmt(vol);tr.querySelector('[data-out="peak"]').textContent=fmt(peak);});
-  renderScenarioList();
-}
+    const runoffDepth = Number.isFinite(r.cnResult.depth) ? Math.max(0,r.cnResult.depth) : 0;
+    const rainDepth = Number.isFinite(r.eventRain) && r.eventRain>0 ? r.eventRain : 0;
+    const retained = Math.max(0,rainDepth-runoffDepth);
+    const runoffPct = rainDepth>0 ? Math.min(100,runoffDepth/rainDepth*100) : 0;
+    $('runoffSegment').style.width = `${runoffPct}%`;
+    $('retainedSegment').style.width = `${100-runoffPct}%`;
+    $('runoffDepthLegend').textContent = `${fmt(runoffDepth,1)} mm`;
+    $('retainedDepthLegend').textContent = `${fmt(retained,1)} mm`;
+    $('rainfallVolume').textContent = `${fmt0(C.depthAreaToVolume(r.eventRain,r.areaHa))} m³`;
+    $('eventCoeff').textContent = rainDepth>0 ? fmt(runoffDepth/rainDepth,2) : '—';
 
-function agreement(r){const vals=[r.rational.peak,r.empirical.dickens,r.empirical.ryves,r.empirical.ingle].filter(Number.isFinite);if(!vals.length){document.getElementById('agreementBox').innerHTML='';return;}const min=Math.min(...vals),max=Math.max(...vals),spread=max-min,ratio=min>0?max/min:null;document.getElementById('agreementBox').innerHTML=`<p><strong>Method spread:</strong> ${fmt(min)} to ${fmt(max)} m³/s (range ${fmt(spread)} m³/s${ratio?`, max/min ${fmt(ratio,2)}`:''}).</p><p class="small">This indicates numerical spread only; it does not establish method applicability or accuracy.</p>`;}
+    $('driverArea').textContent = fmt(r.areaHa,1);
+    $('driverC').textContent = fmt(r.runoffC,2);
+    $('driverI').textContent = fmt(r.intensity,1);
+    $('driverTc').textContent = fmt(r.tc.Tc,1);
 
-function renderReport(r,w){const capture=Number(state.common.storageCapacity)>0&&r.cn.volume>0?Number(state.common.storageCapacity)/r.cn.volume*100:null;const p=state.project;const meta=[['Project',p.projectName||'—'],['Site / village',p.siteName||'—'],['Watershed / nala',p.watershedName||'—'],['District / State',[p.districtName,p.stateName].filter(Boolean).join(', ')||'—'],['Structure',`${p.structureType||'—'}${p.structureId?` · ${p.structureId}`:''}`],['Prepared by',p.preparedBy||'Kaushal Gadariya'],['Date',p.calcDate||'—'],['Catchment area',`${fmt(Number(state.common.areaHa))} ha`],['Rainfall source',`${p.rainfallSource}${p.rainfallStation?` · ${p.rainfallStation}`:''}`]];
-  const interpretation=`Calculated event runoff volume by the direct rainfall–runoff/CN method is ${fmt(r.cn.volume)} m³, with weighted CN ${fmt(r.cn.weightedCN,1)}. Rational Method peak runoff is ${fmt(r.rational.peak)} m³/s, with weighted C ${fmt(r.rational.weightedC,3)} and Tc ${fmt(r.rational.Tc,1)} min.${Number.isFinite(capture)?` Entered storage equals ${fmt(capture,1)}% of the calculated CN event runoff volume.`:''}`;
-  document.getElementById('reportContent').innerHTML=`<div class="report-meta">${meta.map(([a,b])=>`<div><span>${htmlEscape(a)}</span><strong>${htmlEscape(b)}</strong></div>`).join('')}</div><div class="report-section"><h3>Key results</h3><div class="result-grid">${resultBox('Event runoff volume — CN',fmt(r.cn.volume),'m³')}${resultBox('Runoff depth — CN',fmt(r.cn.depth),'mm')}${resultBox('Peak runoff — Rational',fmt(r.rational.peak),'m³/s')}${resultBox('Time of concentration',fmt(r.rational.Tc),'min')}${resultBox('Weighted CN',fmt(r.cn.weightedCN,1))}${resultBox('Weighted C',fmt(r.rational.weightedC,3))}${resultBox('AMC',r.amc??'—')}${resultBox('Storage capture ratio',pct(capture))}</div></div><div class="report-section"><h3>Calculation basis</h3>${document.getElementById('cnTrace').innerHTML}${document.getElementById('rationalTrace').innerHTML}</div><div class="report-section"><h3>Interpretation</h3><div class="interpretation">${htmlEscape(interpretation)}</div></div><div class="report-section"><h3>Warnings / review notes</h3>${w.length?w.map(x=>`<div class="warning">${htmlEscape(x[1])}</div>`).join(''):'<p>No current dashboard warnings.</p>'}</div><div class="report-section"><h3>Reference</h3><p>CGWB, <em>Manual on Artificial Recharge of Ground Water</em> (2007), Chapter 4. Area is entered in hectares in this tool; hectare-to-km² conversion is applied internally where the manual formula requires km².</p></div>`;}
+    renderVolumeComparison(r);
+    renderPeakComparison(r);
+    renderWarnings(r);
+    renderReport(r);
+    renderStatus(r);
+  }
 
-function renderReferences(){document.getElementById('rationalRef').innerHTML=`<table><thead><tr><th>Land use</th><th>Slope %</th><th>Soil</th><th>C</th></tr></thead><tbody>${D.rationalC.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</tbody></table>`;document.getElementById('cnRef').innerHTML=`<table><thead><tr><th>Land use</th><th>Treatment</th><th>Condition</th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead><tbody>${D.cnRows.map(r=>`<tr>${r.map(x=>`<td>${htmlEscape(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;}
+  function renderBars(container, items, kind='volume') {
+    const el = typeof container==='string' ? $(container) : container;
+    el.innerHTML='';
+    const valid = items.filter(x=>Number.isFinite(x.value) && x.value>=0);
+    const max = Math.max(1,...valid.map(x=>x.value));
+    valid.forEach(x=>{
+      const row=document.createElement('div'); row.className=`bar-row ${kind==='peak'?'peak':''}`;
+      const name=document.createElement('div'); name.className='name'; name.textContent=x.name;
+      const track=document.createElement('div'); track.className='bar-track';
+      const fill=document.createElement('div'); fill.className='bar-fill'; fill.style.width=`${Math.max(0,x.value/max*100)}%`; track.appendChild(fill);
+      const value=document.createElement('div'); value.className='bar-value'; value.textContent=kind==='peak'?fmt(x.value,2):fmt0(x.value);
+      row.append(name,track,value); el.appendChild(row);
+    });
+    if (!valid.length) el.innerHTML='<p class="hint">Enter values to see the comparison.</p>';
+  }
 
-function scenarios(){try{return JSON.parse(localStorage.getItem(SCENARIO_KEY)||'[]');}catch{return[];}}
-function saveScenario(){const name=document.getElementById('scenarioName').value.trim()||`Scenario ${new Date().toLocaleString()}`;const arr=scenarios();arr.push({id:Date.now(),name,state:JSON.parse(JSON.stringify(state)),results:{cnVolume:latest.cn.volume,peak:latest.rational.peak,weightedCN:latest.cn.weightedCN,weightedC:latest.rational.weightedC}});localStorage.setItem(SCENARIO_KEY,JSON.stringify(arr));document.getElementById('scenarioName').value='';renderScenarioList();}
-function renderScenarioList(){const arr=scenarios();const el=document.getElementById('scenarioList');if(!arr.length){el.innerHTML='<p class="small">No saved scenarios yet.</p>';document.getElementById('scenarioCompare').innerHTML='';return;}el.innerHTML=arr.map(s=>`<div class="scenario-item"><input type="checkbox" class="scenario-check" value="${s.id}"><strong>${htmlEscape(s.name)}</strong><button class="button secondary scenario-load" data-id="${s.id}">Load</button><button class="delete-row scenario-delete" data-id="${s.id}">Delete</button></div>`).join('');el.querySelectorAll('.scenario-load').forEach(b=>b.addEventListener('click',()=>{const s=scenarios().find(x=>x.id===Number(b.dataset.id));if(s){state=deepMerge(defaultState(),s.state);saveState();location.reload();}}));el.querySelectorAll('.scenario-delete').forEach(b=>b.addEventListener('click',()=>{localStorage.setItem(SCENARIO_KEY,JSON.stringify(scenarios().filter(x=>x.id!==Number(b.dataset.id))));renderScenarioList();}));el.querySelectorAll('.scenario-check').forEach(c=>c.addEventListener('change',compareScenarios));}
-function compareScenarios(){const ids=[...document.querySelectorAll('.scenario-check:checked')].map(x=>Number(x.value)).slice(0,2);const selected=scenarios().filter(s=>ids.includes(s.id));const el=document.getElementById('scenarioCompare');if(selected.length<2){el.innerHTML='<p class="small">Select two scenarios to compare.</p>';return;}const [a,b]=selected;el.innerHTML=`<div class="table-wrap scenario-compare-table"><table><thead><tr><th>Metric</th><th>${htmlEscape(a.name)}</th><th>${htmlEscape(b.name)}</th><th>Difference</th></tr></thead><tbody><tr><td>CN runoff volume (m³)</td><td>${fmt(a.results.cnVolume)}</td><td>${fmt(b.results.cnVolume)}</td><td>${fmt(b.results.cnVolume-a.results.cnVolume)}</td></tr><tr><td>Rational peak (m³/s)</td><td>${fmt(a.results.peak)}</td><td>${fmt(b.results.peak)}</td><td>${fmt(b.results.peak-a.results.peak)}</td></tr><tr><td>Weighted CN</td><td>${fmt(a.results.weightedCN,1)}</td><td>${fmt(b.results.weightedCN,1)}</td><td>${fmt(b.results.weightedCN-a.results.weightedCN,1)}</td></tr><tr><td>Weighted C</td><td>${fmt(a.results.weightedC,3)}</td><td>${fmt(b.results.weightedC,3)}</td><td>${fmt(b.results.weightedC-a.results.weightedC,3)}</td></tr></tbody></table></div>`;}
+  function renderVolumeComparison(r) {
+    const items = [
+      {name:'CN method',depth:r.cnResult.depth,value:r.cnResult.volume,use:'Event · land/soil based'},
+      {name:'K coefficient',depth:r.coeff.depth,value:r.coeff.volume,use:'Event · simple coefficient'},
+      {name:'Barlow',depth:r.barlow.depth,value:r.barlow.volume,use:'Event · empirical'},
+      {name:'Strange',depth:r.strange.depth,value:r.strange.volume,use:'Daily empirical table'}
+    ];
+    renderBars('volumeBars',items,'volume');
+    const body=$('volumeCompareBody'); body.innerHTML='';
+    items.forEach(x=>{
+      const tr=document.createElement('tr');
+      tr.innerHTML=`<td>${x.name}</td><td>${fmt(x.depth,1)}</td><td>${fmt0(x.value)}</td><td>${x.use}</td>`;
+      body.appendChild(tr);
+    });
+    $('binnieAnnual').textContent=fmt0(r.binnie.volume);
+  }
 
-function exportCSV(){const r=latest;const rows=[['Field','Value','Unit'],['Prepared by',state.project.preparedBy,''],['Project',state.project.projectName,''],['Catchment area',state.common.areaHa,'ha'],['Event rainfall',state.common.eventRain,'mm'],['AMC',r.amc,''],['Weighted CN',r.cn.weightedCN,''],['CN runoff depth',r.cn.depth,'mm'],['CN runoff volume',r.cn.volume,'m3'],['Weighted C',r.rational.weightedC,''],['Tc',r.rational.Tc,'min'],['Rainfall intensity',r.rational.intensity,'mm/h'],['Rational peak runoff',r.rational.peak,'m3/s'],['Dickens peak',r.empirical.dickens,'m3/s'],['Ryves peak',r.empirical.ryves,'m3/s'],['Ingle peak',r.empirical.ingle,'m3/s']];const csv=rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');const blob=new Blob([csv],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='kaushal-gadariya-runoff-results.csv';a.click();URL.revokeObjectURL(a.href);}
-function loadManualExample(){state.common.areaHa=500;state.common.eventRain=100;state.project.rainfallSource='CGWB worked example';state.peak.lengthM=1950;state.peak.elevationM=11.7;state.peak.rainfall=D.rainfallExample.map(([duration,depth])=>({duration,depth}));state.peak.zones=[{areaHa:200,landUse:'Agricultural land',slopeRange:'0-5',soilType:'Sandy Loam',cOverride:0.2},{areaHa:300,landUse:'Agricultural land',slopeRange:'0-5',soilType:'Loam / Loam Clay',cOverride:0.7}];state.cnZones=[{areaHa:200,landUse:'Row Crops',treatment:'Straight Row',condition:'Good',soilGroup:'B'},{areaHa:300,landUse:'Pasture or Range',treatment:'-',condition:'Fair',soilGroup:'B'}];saveState();location.reload();}
-function resetAll(){if(confirm('Reset all tool inputs to defaults?')){localStorage.removeItem(STORAGE_KEY);location.reload();}}
+  function renderPeakComparison(r) {
+    const items=[
+      {name:'Rational',value:r.peak,role:'Primary selected calculation'},
+      {name:'Dickens',value:r.empirical.dickens,role:'Regional empirical check'},
+      {name:'Ryves',value:r.empirical.ryves,role:'Regional empirical check'},
+      {name:'Ingle',value:r.empirical.ingle,role:'Empirical check'}
+    ];
+    renderBars('peakBars',items,'peak');
+    const body=$('peakCompareBody'); body.innerHTML='';
+    items.forEach(x=>{
+      const tr=document.createElement('tr');
+      tr.innerHTML=`<td>${x.name}</td><td>${fmt(x.value,2)} m³/s</td><td>${x.role}</td>`;
+      body.appendChild(tr);
+    });
+  }
 
-function recalculate(){latest=compute();const w=warningsFor(latest);renderResults(latest);renderDashboard(latest,w);renderWarnings('peakWarnings',w.filter(x=>x[1].toLowerCase().includes('rational')||x[1].toLowerCase().includes('rainfall')||x[1].toLowerCase().includes('subcatchments')));renderSensitivity(latest);renderScenarios(latest);agreement(latest);renderReport(latest,w);saveState();}
+  function renderWarnings(r) {
+    const warns=[];
+    if (!Number.isFinite(r.areaHa) || r.areaHa<=0) warns.push('Enter a valid catchment area in hectares.');
+    if (!Number.isFinite(r.eventRain) || r.eventRain<0) warns.push('Enter event rainfall for event runoff calculations.');
+    if (!Number.isFinite(r.cn)) warns.push('The selected CN combination is incomplete.');
+    if (!Number.isFinite(r.runoffC)) warns.push('The selected Rational Method C combination is incomplete.');
+    if (Number.isFinite(r.areaHa) && (r.areaHa<40 || r.areaHa>80)) warns.push('CGWB describes the Rational Method as fairly applicable to small agricultural watersheds of about 40–80 ha. Confirm method applicability for this catchment.');
+    if (r.coeff.inRange===false) warns.push(`Selected K is outside the manual range for ${$('coeffAreaType').value}.`);
+    if (!Number.isFinite(r.binnie.volume) && Number.isFinite(r.annualRain)) warns.push('Binnie table interpolation is limited to the manual table range of 500–1100 mm annual rainfall.');
+    if (Number.isFinite(r.tc.Tc) && Number.isFinite(r.intensity)) warns.push(`Rainfall intensity should correspond to the design duration/return period used for peak-flow calculation. Current Tc is about ${fmt(r.tc.Tc,1)} minutes.`);
+    const el=$('warnings');
+    el.innerHTML = warns.length ? warns.map(w=>`<div class="warning">${w}</div>`).join('') : '<div class="warning good">Inputs are complete. Review method applicability and site-specific rainfall before design use.</div>';
+  }
 
-function init(){applyMode();initTabs();initStaticInputs();renderCnTable();renderRationalTable();renderRainfallTable();renderReturnTable();renderReferences();document.getElementById('addCnRow').addEventListener('click',()=>{state.cnZones.push({areaHa:'',landUse:'Row Crops',treatment:'Straight Row',condition:'Good',soilGroup:'B'});renderCnTable();recalculate();});document.getElementById('addRationalRow').addEventListener('click',()=>{state.peak.zones.push({areaHa:'',landUse:'Agricultural land',slopeRange:'0-5',soilType:'Sandy Loam',cOverride:''});renderRationalTable();recalculate();});document.getElementById('addRainRow').addEventListener('click',()=>{state.peak.rainfall.push({duration:90,depth:70});renderRainfallTable();recalculate();});document.getElementById('addReturnRow').addEventListener('click',()=>{state.returnRows.push({rp:'',rain:'',intensity:''});renderReturnTable();recalculate();});document.getElementById('manualExampleBtn').addEventListener('click',loadManualExample);document.getElementById('resetBtn').addEventListener('click',resetAll);document.getElementById('exportBtn').addEventListener('click',exportCSV);document.getElementById('saveScenarioBtn').addEventListener('click',saveScenario);document.getElementById('printBtn').addEventListener('click',()=>{const prev=document.querySelector('.tab.active')?.dataset.tab||'dashboard';document.body.classList.remove('quick-mode');showTab('report');window.addEventListener('afterprint',()=>{applyMode();showTab(prev);},{once:true});setTimeout(()=>window.print(),80);});recalculate();}
-init();
+  function renderStatus(r){
+    const okay = Number.isFinite(r.areaHa)&&r.areaHa>0&&Number.isFinite(r.eventRain)&&Number.isFinite(r.cn)&&Number.isFinite(r.runoffC)&&Number.isFinite(r.intensity);
+    $('inputStatus').textContent=okay?'Inputs complete':'Check inputs';
+    $('inputStatus').style.background=okay?'#e7f3eb':'#fff4e2';
+    $('inputStatus').style.color=okay?'#2d6740':'#8b5f18';
+  }
+
+  function renderReport(r){
+    const project=$('projectName').value.trim() || 'Runoff Assessment';
+    const siteParts=[$('siteName').value.trim(),$('districtName').value.trim(),$('stateName').value.trim()].filter(Boolean);
+    $('reportProject').textContent=project;
+    $('reportSite').textContent=siteParts.length?siteParts.join(' · '):`${$('structureType').value}${$('structureId').value.trim()?` · ${$('structureId').value.trim()}`:''}`;
+    $('reportArea').textContent=fmt(r.areaHa,1);
+    $('reportRain').textContent=fmt(r.eventRain,1);
+    $('reportVolume').textContent=fmt0(r.cnResult.volume);
+    $('reportPeak').textContent=fmt(r.peak,2);
+    $('reportVolumeText').textContent=`For an event rainfall of ${fmt(r.eventRain,1)} mm over ${fmt(r.areaHa,1)} ha, the CN method estimates ${fmt(r.cnResult.depth,1)} mm of runoff, equivalent to approximately ${fmt0(r.cnResult.volume)} m³.`;
+    $('reportPeakText').textContent=`Using runoff coefficient C = ${fmt(r.runoffC,2)} and design rainfall intensity ${fmt(r.intensity,1)} mm/h, the Rational Method estimates a peak runoff rate of approximately ${fmt(r.peak,2)} m³/s.`;
+    const reportItems=[
+      {name:'CN method',value:r.cnResult.volume},
+      {name:'K coefficient',value:r.coeff.volume},
+      {name:'Barlow',value:r.barlow.volume},
+      {name:'Strange',value:r.strange.volume}
+    ];
+    renderBars('reportMethodBars',reportItems,'volume');
+  }
+
+  function persist(){
+    const state={};
+    idsToPersist.forEach(id=>{ if($(id)) state[id]=$(id).value; });
+    try{localStorage.setItem('kgRunoffSimpleV3',JSON.stringify(state));}catch(e){}
+  }
+  function restore(){
+    try{
+      const raw=localStorage.getItem('kgRunoffSimpleV3'); if(!raw) return;
+      const state=JSON.parse(raw);
+      // Restore cascading CN controls in order
+      if(state.cnLandUse) $('cnLandUse').value=state.cnLandUse;
+      updateTreatments(state.cnTreatment,state.cnCondition);
+      idsToPersist.filter(id=>!['cnLandUse','cnTreatment','cnCondition'].includes(id)).forEach(id=>{if($(id)&&state[id]!==undefined) $(id).value=state[id];});
+    }catch(e){}
+  }
+
+  function loadExample(){
+    $('projectName').value='CGWB Worked Example — Peak Runoff';
+    $('siteName').value='Demonstration catchment';
+    $('areaHa').value='500';
+    $('eventRain').value='100';
+    $('annualRain').value='900';
+    $('antecedentRain').value='2';
+    $('season').value='Growing';
+    $('soilRegime').value='General / non-black soil';
+    $('cLandUse').value='Agricultural land';
+    $('slopeRange').value='0-5';
+    $('soilType').value='Loam / Loam Clay';
+    $('rainIntensity').value='77.96';
+    $('lengthM').value='1950';
+    $('elevationM').value='11.7';
+    $('cnLandUse').value='Row Crops'; updateTreatments('Straight Row','Good'); $('soilGroup').value='B';
+    $('coeffAreaType').value='Parks, farms, Pastures'; updateKDefault();
+    $('barlowClass').value='C'; $('barlowNature').value='Heavy';
+    $('strangeRain').value='50'; $('groundState').value='Damp';
+    $('dickensRegion').value='14.28'; $('ryvesRegion').value='10.2';
+    calcAll();
+    location.hash='#results';
+  }
+
+  function reset(){
+    try{localStorage.removeItem('kgRunoffSimpleV3');}catch(e){}
+    location.reload();
+  }
+
+  function printClient(){
+    calcAll();
+    location.hash='#report';
+    setTimeout(()=>window.print(),120);
+  }
+
+  function bind(){
+    $('cnLandUse').addEventListener('change',()=>{updateTreatments();calcAll();});
+    $('cnTreatment').addEventListener('change',()=>{updateConditions();calcAll();});
+    $('coeffAreaType').addEventListener('change',()=>{updateKDefault();calcAll();});
+    document.querySelectorAll('input,select').forEach(el=>{
+      if(['cnLandUse','cnTreatment','coeffAreaType'].includes(el.id)) return;
+      el.addEventListener('input',calcAll);
+      el.addEventListener('change',calcAll);
+    });
+    $('calculateBtn').addEventListener('click',()=>{calcAll();location.hash='#results';});
+    $('loadExample').addEventListener('click',loadExample);
+    $('resetBtn').addEventListener('click',reset);
+    $('clientPdf').addEventListener('click',printClient);
+    $('clientPdf2').addEventListener('click',printClient);
+  }
+
+  initSelects();
+  restore();
+  bind();
+  calcAll();
+})();

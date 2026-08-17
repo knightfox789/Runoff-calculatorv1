@@ -9,6 +9,7 @@ const data = {
 function near(actual,expected,tol=1e-3){assert.ok(Math.abs(actual-expected)<=tol,`${actual} != ${expected}`);}
 assert.equal(C.calcAMC(2,'Growing'),'I'); assert.equal(C.calcAMC(4,'Growing'),'II'); assert.equal(C.calcAMC(6,'Growing'),'III');
 near(C.depthAreaToVolume(20,500),100000); near(C.haToKm2(500),5);
+const tc=C.kirpichTc(1950,11.7);near(tc.Tc,47.65,0.1);near(tc.slope,0.006,1e-6);
 const coeff=C.coefficientRunoff({data,rainfallMm:100,areaHa:500,areaType:'Parks, farms, Pastures',K:0.2});near(coeff.depth,20);near(coeff.volume,100000);
 const bar=C.barlowRunoff({data,rainfallMm:100,areaHa:500,catchmentClass:'C',rainfallNature:'Heavy'});near(bar.depth,40);near(bar.volume,200000);
 const st=C.strangeRunoff({data,dailyRainfallMm:50,areaHa:500,groundState:'Damp',adjustmentPct:0});near(st.percent,22);near(st.depth,11);near(st.volume,55000);

@@ -3,263 +3,238 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Runoff volume and peak runoff engineering calculator based on CGWB Manual on Artificial Recharge of Ground Water (2007), branded for Kaushal Gadariya, Soil & Water Conservation Engineer." />
-  <title>Runoff Engineering Toolkit | Kaushal Gadariya</title>
+  <meta name="description" content="Simple runoff volume and peak runoff calculator based on the CGWB Manual on Artificial Recharge of Ground Water. Prepared by Kaushal Gadariya, Soil & Water Conservation Engineer." />
+  <title>Runoff Dashboard | Kaushal Gadariya</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand-wrap">
-      <div class="monogram" aria-hidden="true">KG</div>
+    <div class="brand">
+      <div class="monogram">KG</div>
       <div>
-        <div class="eyebrow">CGWB Manual Based • Engineering Calculation Aid</div>
-        <h1>Runoff Engineering Toolkit</h1>
-        <p class="brandline"><strong>Kaushal Gadariya</strong> · Soil &amp; Water Conservation Engineer</p>
+        <p class="eyebrow">CGWB Manual Based · Simple Engineering Dashboard</p>
+        <h1>Runoff Dashboard</h1>
+        <p><strong>Kaushal Gadariya</strong> · Soil &amp; Water Conservation Engineer</p>
       </div>
     </div>
-    <div class="header-actions">
-      <label class="mode-switch">Mode
-        <select id="modeSelect"><option value="quick">Quick Estimate</option><option value="detailed">Detailed Engineering</option></select>
-      </label>
-      <button id="manualExampleBtn" class="button secondary">Load CGWB example</button>
-      <button id="printBtn" class="button">Print report</button>
-      <button id="exportBtn" class="button">Export CSV</button>
-      <button id="resetBtn" class="button ghost">Reset</button>
+    <div class="top-actions">
+      <button id="loadExample" class="btn secondary">Load example</button>
+      <button id="clientPdf" class="btn">Create client PDF</button>
+      <button id="resetBtn" class="btn ghost">Reset</button>
     </div>
   </header>
 
-  <nav class="tabs" aria-label="Main navigation">
-    <button class="tab active" data-tab="dashboard">Dashboard</button>
-    <button class="tab" data-tab="project">Project &amp; Catchment</button>
-    <button class="tab" data-tab="volume">Runoff Volume</button>
-    <button class="tab" data-tab="peak">Peak Runoff</button>
-    <button class="tab advanced" data-tab="scenarios">Scenarios</button>
-    <button class="tab advanced" data-tab="report">Technical Report</button>
-    <button class="tab" data-tab="reference">Reference</button>
+  <nav class="anchor-nav" aria-label="Page navigation">
+    <a href="#inputs">1. Inputs</a>
+    <a href="#results">2. Results</a>
+    <a href="#comparison">3. Method comparison</a>
+    <a href="#report">4. Client summary</a>
   </nav>
 
   <main>
-    <section id="dashboard" class="panel active">
-      <div class="grid two">
-        <article class="card">
-          <div class="card-title"><h2>Calculation objective</h2><span class="badge">method assistant</span></div>
-          <label>What do you want to estimate?
-            <select id="goalSelect">
-              <option value="event-volume">Event runoff volume</option>
-              <option value="annual-volume">Annual runoff volume</option>
-              <option value="peak">Peak discharge</option>
-              <option value="structure">Check-dam / recharge structure input</option>
-            </select>
-          </label>
-          <div id="methodAssistant" class="assistant-box"></div>
-        </article>
-        <article class="card">
-          <div class="card-title"><h2>Calculation status</h2><span class="badge">quality checks</span></div>
-          <div id="statusGrid" class="status-grid"></div>
-          <div id="dashboardWarnings" class="warnings"></div>
-        </article>
-      </div>
-
-      <div class="kpi-grid" id="kpiGrid"></div>
-
-      <div class="grid two charts-grid">
-        <article class="card"><div class="card-title"><h2>Event runoff volume comparison</h2><span class="badge">m³</span></div><div id="volumeChart" class="bar-chart"></div></article>
-        <article class="card"><div class="card-title"><h2>Peak runoff comparison</h2><span class="badge">m³/s</span></div><div id="peakChart" class="bar-chart"></div></article>
-      </div>
-
-      <div class="grid two advanced">
-        <article class="card"><div class="card-title"><h2>Catchment composition</h2><span class="badge">hectares</span></div><div id="compositionChart" class="bar-chart"></div></article>
-        <article class="card"><div class="card-title"><h2>Design rainfall &amp; Tc</h2><span class="badge">duration-depth</span></div><div id="rainfallChart" class="svg-chart"></div></article>
-      </div>
-
-      <article class="card advanced">
-        <div class="card-title"><h2>Rainfall sensitivity</h2><span class="badge">user-defined stress test</span></div>
-        <div class="sensitivity-row">
-          <label>Change rainfall by <strong id="sensitivityLabel">0%</strong>
-            <input id="sensitivityPct" type="range" min="-20" max="20" value="0" step="1" />
-          </label>
-          <div id="sensitivityResults" class="result-grid"></div>
+    <section id="inputs" class="section">
+      <div class="section-heading">
+        <div>
+          <span class="step">STEP 1</span>
+          <h2>Enter the main values</h2>
+          <p>Keep it simple: area, rainfall, catchment type and peak-flow inputs. All area values are in hectares.</p>
         </div>
-        <p class="small">This simply scales the entered rainfall data by the selected percentage. It does not introduce an external climate or design factor.</p>
-      </article>
-    </section>
-
-    <section id="project" class="panel">
-      <article class="card">
-        <div class="card-title"><h2>Project information</h2><span class="badge">report header</span></div>
-        <div class="form-grid three">
-          <label>Project / scheme<input id="projectName" type="text" /></label>
-          <label>Village / site<input id="siteName" type="text" /></label>
-          <label>Watershed / nala<input id="watershedName" type="text" /></label>
-          <label>Block / tehsil<input id="blockName" type="text" /></label>
-          <label>District<input id="districtName" type="text" /></label>
-          <label>State<input id="stateName" type="text" /></label>
-          <label>Structure type<select id="structureType"><option>Check Dam</option><option>Nala Bund</option><option>Percolation Tank</option><option>Recharge Structure</option><option>Other</option></select></label>
-          <label>Structure ID<input id="structureId" type="text" /></label>
-          <label>Prepared by<input id="preparedBy" type="text" /></label>
-          <label>Latitude (optional)<input id="latitude" type="number" step="0.000001" /></label>
-          <label>Longitude (optional)<input id="longitude" type="number" step="0.000001" /></label>
-          <label>Date<input id="calcDate" type="date" /></label>
-        </div>
-      </article>
+        <div id="inputStatus" class="pill">Ready</div>
+      </div>
 
       <div class="grid two">
         <article class="card">
-          <div class="card-title"><h2>Common hydrology inputs</h2><span class="badge">all area in ha</span></div>
-          <div class="form-grid">
-            <label>Catchment area (ha)<input id="areaHa" type="number" min="0" step="0.1" /></label>
-            <label>Event rainfall, P (mm)<input id="eventRain" type="number" min="0" step="0.1" /></label>
-            <label>Annual / monsoon rainfall (mm)<input id="annualRain" type="number" min="0" step="1" /></label>
-            <label>5-day antecedent rainfall (cm)<input id="antecedentRain" type="number" min="0" step="0.01" /></label>
+          <h3>Project details <span class="optional">optional</span></h3>
+          <div class="form-grid two">
+            <label>Project / scheme<input id="projectName" type="text" placeholder="e.g. Watershed Development Project" /></label>
+            <label>Village / site<input id="siteName" type="text" placeholder="Village / structure location" /></label>
+            <label>District<input id="districtName" type="text" /></label>
+            <label>State<input id="stateName" type="text" /></label>
+            <label>Structure type
+              <select id="structureType">
+                <option>Check Dam</option><option>Nala Bund</option><option>Percolation Tank</option><option>Recharge Structure</option><option>Other</option>
+              </select>
+            </label>
+            <label>Reference / Structure ID<input id="structureId" type="text" /></label>
+          </div>
+        </article>
+
+        <article class="card primary-inputs">
+          <h3>Catchment &amp; rainfall</h3>
+          <div class="form-grid two">
+            <label>Catchment area <span class="unit">ha</span><input id="areaHa" type="number" min="0" step="0.1" value="50" /></label>
+            <label>Event rainfall <span class="unit">mm</span><input id="eventRain" type="number" min="0" step="0.1" value="100" /></label>
+            <label>Annual / monsoon rainfall <span class="unit">mm</span><input id="annualRain" type="number" min="0" step="1" value="900" /></label>
+            <label>5-day antecedent rainfall <span class="unit">cm</span><input id="antecedentRain" type="number" min="0" step="0.01" value="2" /></label>
             <label>Season<select id="season"><option>Growing</option><option>Dormant</option></select></label>
             <label>Soil regime<select id="soilRegime"><option>General / non-black soil</option><option>Black soil</option></select></label>
-            <label>Proposed storage capacity (m³)<input id="storageCapacity" type="number" min="0" step="1" /></label>
-            <label>Design return period / note<input id="returnPeriodNote" type="text" placeholder="e.g. 25-year" /></label>
           </div>
-          <div class="inline-result"><span>Antecedent Moisture Condition</span><strong id="amcOut">—</strong></div>
-        </article>
-        <article class="card">
-          <div class="card-title"><h2>Rainfall data source</h2><span class="badge">traceability</span></div>
-          <div class="form-grid">
-            <label>Rainfall station / source name<input id="rainfallStation" type="text" /></label>
-            <label>Data source<select id="rainfallSource"><option>User supplied</option><option>Project rain gauge</option><option>IMD / official station</option><option>CGWB worked example</option><option>Other</option></select></label>
-          </div>
-          <p class="small">The CGWB duration-depth values loaded by the example button are only the manual's worked example, not universal design rainfall.</p>
+          <div class="mini-result"><span>AMC</span><strong id="amcOut">—</strong></div>
         </article>
       </div>
-    </section>
-
-    <section id="volume" class="panel">
-      <article class="card">
-        <div class="card-title"><h2>1. Direct runoff from rainfall — CN / hydrologic soil-cover method</h2><span class="badge">Table 4.14</span></div>
-        <p class="small">Subcatchment areas are entered in hectares. CN is looked up from land use/cover, treatment/practice, hydrologic condition, and soil group.</p>
-        <div class="table-wrap"><table id="cnTable"><thead><tr><th>Area (ha)</th><th>Land use / cover</th><th>Treatment</th><th>Condition</th><th>Soil group</th><th>CN</th><th></th></tr></thead><tbody></tbody></table></div>
-        <button id="addCnRow" class="button secondary small-button">+ Add subcatchment</button>
-        <div class="result-grid" id="cnResults"></div>
-        <details class="trace"><summary>Show calculation</summary><div id="cnTrace"></div></details>
-      </article>
 
       <div class="grid two">
         <article class="card">
-          <div class="card-title"><h2>2. Coefficient method — R = K × P</h2><span class="badge">Table 4.4</span></div>
-          <div class="form-grid compact"><label>Area type<select id="coeffAreaType"></select></label><label>Selected K<input id="coeffK" type="number" min="0" max="1" step="0.01" /></label></div>
-          <div id="coeffResults" class="result-grid"></div>
-          <details class="trace"><summary>Show calculation</summary><div id="coeffTrace"></div></details>
-        </article>
-        <article class="card">
-          <div class="card-title"><h2>3. Barlow event method</h2><span class="badge">Tables 4.5 &amp; 4.7</span></div>
-          <div class="form-grid compact"><label>Catchment class<select id="barlowClass"></select></label><label>Nature of rainfall<select id="barlowNature"><option>Negligible</option><option>Light</option><option>Medium</option><option>Heavy</option></select></label></div>
-          <p id="barlowDescription" class="small"></p>
-          <div id="barlowResults" class="result-grid"></div>
-          <details class="trace"><summary>Show calculation</summary><div id="barlowTrace"></div></details>
-        </article>
-      </div>
-
-      <div class="grid two advanced">
-        <article class="card">
-          <div class="card-title"><h2>4. Strange daily runoff method</h2><span class="badge">Table 4.8(b)</span></div>
-          <div class="form-grid compact"><label>Daily rainfall (mm)<input id="strangeRain" type="number" min="5" max="100" step="1" /></label><label>Ground state<select id="groundState"><option>Dry</option><option>Damp</option><option>Wet</option></select></label><label>Yield adjustment (%)<input id="strangeAdjust" type="number" min="-25" max="25" step="1" /></label></div>
-          <p class="small">The manual note permits up to ±25% adjustment for good/bad catchments.</p>
-          <div id="strangeResults" class="result-grid"></div>
-          <details class="trace"><summary>Show calculation</summary><div id="strangeTrace"></div></details>
-        </article>
-        <article class="card">
-          <div class="card-title"><h2>5. Binnie annual runoff</h2><span class="badge">Table 4.3</span></div>
-          <p class="small">Interpolates the manual table over its 500–1100 mm annual rainfall range.</p>
-          <div id="binnieResults" class="result-grid"></div>
-          <details class="trace"><summary>Show calculation</summary><div id="binnieTrace"></div></details>
-        </article>
-      </div>
-    </section>
-
-    <section id="peak" class="panel">
-      <article class="card">
-        <div class="card-title"><h2>Rational Method — peak runoff</h2><span class="badge">Qp = C I A(ha) / 360</span></div>
-        <p class="small">The manual gives Qp = C I A / 3.6 with A in km². This tool accepts hectares and internally uses A(ha)/100, so the equivalent form is Qp = C I A(ha) / 360.</p>
-        <div class="form-grid peak-inputs"><label>Maximum flow travel length, L (m)<input id="lengthM" type="number" min="0" step="1" /></label><label>Elevation difference, H (m)<input id="elevationM" type="number" min="0" step="0.1" /></label></div>
-        <h3>Subcatchments for weighted C</h3>
-        <div class="table-wrap"><table id="rationalTable"><thead><tr><th>Area (ha)</th><th>Land use</th><th>Slope range %</th><th>Soil type</th><th>Auto C</th><th>Custom C</th><th>Used C</th><th></th></tr></thead><tbody></tbody></table></div>
-        <button id="addRationalRow" class="button secondary small-button">+ Add subcatchment</button>
-        <h3>Design rainfall duration–depth data</h3>
-        <div class="table-wrap narrow"><table id="rainfallTable"><thead><tr><th>Duration (min)</th><th>Depth (mm)</th><th></th></tr></thead><tbody></tbody></table></div>
-        <button id="addRainRow" class="button secondary small-button">+ Add rainfall point</button>
-        <div id="rationalResults" class="result-grid"></div>
-        <details class="trace" open><summary>Show calculation</summary><div id="rationalTrace"></div></details>
-        <div id="peakWarnings" class="warnings"></div>
-      </article>
-
-      <article class="card advanced">
-        <div class="card-title"><h2>Empirical peak-runoff checks</h2><span class="badge">regional applicability</span></div>
-        <div class="form-grid"><label>Dickens region / constant<select id="dickensRegion"></select></label><label>Ryves region / constant<select id="ryvesRegion"></select></label></div>
-        <p class="small">These empirical formulas use catchment area in km² in the manual. The tool converts the entered hectare area to km² internally.</p>
-        <div id="empiricalResults" class="result-grid"></div>
-        <div id="agreementBox" class="assistant-box"></div>
-      </article>
-    </section>
-
-    <section id="scenarios" class="panel advanced">
-      <div class="grid two">
-        <article class="card">
-          <div class="card-title"><h2>Before / after watershed-treatment scenario</h2><span class="badge">user-defined</span></div>
-          <p class="small">Enter the after-treatment CN and C yourself. The tool does not assume treatment-effect coefficients.</p>
-          <div class="form-grid">
-            <label>Before CN<input id="beforeCN" type="number" min="1" max="100" step="1" /></label>
-            <label>After CN<input id="afterCN" type="number" min="1" max="100" step="1" /></label>
-            <label>Before C<input id="beforeC" type="number" min="0" max="1" step="0.01" /></label>
-            <label>After C<input id="afterC" type="number" min="0" max="1" step="0.01" /></label>
+          <h3>Runoff volume choices</h3>
+          <p class="hint">Choose a representative hydrologic soil-cover condition for the catchment.</p>
+          <div class="form-grid two">
+            <label>Land use / cover<select id="cnLandUse"></select></label>
+            <label>Treatment / practice<select id="cnTreatment"></select></label>
+            <label>Hydrologic condition<select id="cnCondition"></select></label>
+            <label>Hydrologic soil group<select id="soilGroup"><option>A</option><option selected>B</option><option>C</option><option>D</option></select></label>
           </div>
-          <div id="treatmentResults" class="result-grid"></div>
+          <div class="choice-result"><span>Selected Curve Number (CN)</span><strong id="cnOut">—</strong></div>
         </article>
+
         <article class="card">
-          <div class="card-title"><h2>Storage capture comparison</h2><span class="badge">structure screening</span></div>
-          <div id="storageResults" class="result-grid"></div>
-          <p class="small">Capture ratio compares entered storage capacity with calculated event runoff volume only. It does not account for routing, spillway hydraulics, seepage, evaporation, sedimentation, or staged inflow.</p>
+          <h3>Peak runoff choices</h3>
+          <p class="hint">The runoff coefficient C is selected from land use, slope and soil texture.</p>
+          <div class="form-grid two">
+            <label>Land use<select id="cLandUse"><option>Agricultural land</option><option>Grassland</option><option>Woodland and forests</option></select></label>
+            <label>Slope range<select id="slopeRange"><option>0-5</option><option>5-10</option><option>10-30</option></select></label>
+            <label>Soil texture<select id="soilType"><option>Sandy Loam</option><option>Loam / Loam Clay</option><option>Stiff Clay</option></select></label>
+            <label>Design rainfall intensity <span class="unit">mm/h</span><input id="rainIntensity" type="number" min="0" step="0.1" value="75" /></label>
+          </div>
+          <div class="choice-result"><span>Selected runoff coefficient (C)</span><strong id="cOut">—</strong></div>
         </article>
       </div>
 
-      <article class="card">
-        <div class="card-title"><h2>Return-period comparison</h2><span class="badge">user rainfall inputs</span></div>
-        <p class="small">Enter design storm depth and, if available, rainfall intensity at Tc for each return period. Event volume uses the current weighted CN; peak flow uses the current weighted C.</p>
-        <div class="table-wrap"><table id="returnTable"><thead><tr><th>Return period</th><th>Storm depth (mm)</th><th>Intensity at Tc (mm/h)</th><th>CN runoff volume (m³)</th><th>Peak runoff (m³/s)</th><th></th></tr></thead><tbody></tbody></table></div>
-        <button id="addReturnRow" class="button secondary small-button">+ Add return period</button>
-      </article>
-
-      <article class="card">
-        <div class="card-title"><h2>Saved scenarios</h2><span class="badge">browser local storage</span></div>
-        <div class="scenario-save"><input id="scenarioName" type="text" placeholder="Scenario name" /><button id="saveScenarioBtn" class="button secondary">Save current scenario</button></div>
-        <div id="scenarioList"></div>
-        <div id="scenarioCompare"></div>
-      </article>
-    </section>
-
-    <section id="report" class="panel advanced">
-      <article class="card report-card" id="reportCard">
-        <div class="report-brand"><div class="monogram smallmark">KG</div><div><h2>Runoff Engineering Calculation Report</h2><p>Kaushal Gadariya · Soil &amp; Water Conservation Engineer</p></div></div>
-        <div id="reportContent"></div>
-      </article>
-    </section>
-
-    <section id="reference" class="panel">
-      <article class="card">
-        <h2>Manual basis</h2>
-        <p>Government of India, Ministry of Water Resources, Central Ground Water Board, <em>Manual on Artificial Recharge of Ground Water</em>, September 2007 — Chapter 4, “Source Water”.</p>
-        <div class="reference-grid">
-          <details open><summary>Runoff volume methods</summary><p>Table 4.3 Binnie; Table 4.4 runoff coefficients; Tables 4.5 &amp; 4.7 Barlow; Table 4.8(b) Strange; Table 4.13 AMC; Table 4.14 curve numbers.</p></details>
-          <details open><summary>Peak runoff methods</summary><p>Table 4.15 Rational runoff coefficient C; Table 4.18 Dickens constants; Table 4.19 Ryves constants; Kirpich equation for time of concentration.</p></details>
-          <details><summary>Area units used by this tool</summary><p>All user-facing catchment and subcatchment areas are hectares. Runoff volume uses 1 mm over 1 ha = 10 m³. Rational peak runoff uses Qp = C I A(ha) / 360. Dickens, Ryves and Ingle convert hectares to km² internally because those manual formulas define A in km².</p></details>
-          <details><summary>Important limitation</summary><p>The manual provides multiple empirical methods developed for particular settings. The dashboard comparison is for engineering review, not a claim that every method is applicable to every site.</p></details>
+      <details class="advanced-box">
+        <summary>Advanced / optional method inputs</summary>
+        <div class="grid three">
+          <article>
+            <h4>Time of concentration</h4>
+            <label>Flow travel length L <span class="unit">m</span><input id="lengthM" type="number" min="0" step="1" value="1000" /></label>
+            <label>Elevation difference H <span class="unit">m</span><input id="elevationM" type="number" min="0" step="0.1" value="10" /></label>
+          </article>
+          <article>
+            <h4>Volume comparison methods</h4>
+            <label>Coefficient-method area type<select id="coeffAreaType"></select></label>
+            <label>K value<input id="coeffK" type="number" min="0" max="1" step="0.01" /></label>
+            <label>Barlow catchment class<select id="barlowClass"></select></label>
+            <label>Barlow rainfall nature<select id="barlowNature"><option>Negligible</option><option>Light</option><option>Medium</option><option selected>Heavy</option></select></label>
+          </article>
+          <article>
+            <h4>Other comparisons</h4>
+            <label>Strange daily rainfall <span class="unit">mm</span><input id="strangeRain" type="number" min="5" max="100" step="1" value="50" /></label>
+            <label>Ground condition<select id="groundState"><option>Dry</option><option selected>Damp</option><option>Wet</option></select></label>
+            <label>Dickens region<select id="dickensRegion"></select></label>
+            <label>Ryves region<select id="ryvesRegion"></select></label>
+          </article>
         </div>
+      </details>
+
+      <div class="action-row">
+        <button id="calculateBtn" class="btn large">Calculate &amp; show results</button>
+        <span class="hint">Results also update automatically as values change.</span>
+      </div>
+    </section>
+
+    <section id="results" class="section soft-bg">
+      <div class="section-heading">
+        <div><span class="step">STEP 2</span><h2>Visual results</h2><p>Two headline answers: total runoff volume and peak runoff rate.</p></div>
+      </div>
+
+      <div class="headline-grid">
+        <article class="headline-card water-card">
+          <div class="icon">V</div>
+          <div>
+            <p class="kicker">Event runoff volume · CN method</p>
+            <div class="big-number"><span id="mainVolume">—</span> <small>m³</small></div>
+            <p id="volumeSubtext" class="subtext">—</p>
+          </div>
+        </article>
+        <article class="headline-card flow-card">
+          <div class="icon">Q</div>
+          <div>
+            <p class="kicker">Peak runoff · Rational Method</p>
+            <div class="big-number"><span id="mainPeak">—</span> <small>m³/s</small></div>
+            <p id="peakSubtext" class="subtext">—</p>
+          </div>
+        </article>
+      </div>
+
+      <div class="grid two">
+        <article class="card">
+          <div class="card-head"><h3>Where the event rainfall goes</h3><span class="badge">CN method</span></div>
+          <div class="stack-bar" aria-label="Rainfall depth breakdown">
+            <div id="runoffSegment" class="segment runoff" style="width:0%"></div>
+            <div id="retainedSegment" class="segment retained" style="width:100%"></div>
+          </div>
+          <div class="legend"><span><i class="dot runoff-dot"></i> Runoff depth <strong id="runoffDepthLegend">—</strong></span><span><i class="dot retained-dot"></i> Other abstractions / retained <strong id="retainedDepthLegend">—</strong></span></div>
+          <div class="metric-row"><div><span>Rainfall volume</span><strong id="rainfallVolume">—</strong></div><div><span>Runoff coefficient Q/P</span><strong id="eventCoeff">—</strong></div></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head"><h3>Peak flow drivers</h3><span class="badge">Rational Method</span></div>
+          <div class="driver-grid">
+            <div><span>Area</span><strong id="driverArea">—</strong><small>ha</small></div>
+            <div><span>Runoff C</span><strong id="driverC">—</strong></div>
+            <div><span>Rain intensity</span><strong id="driverI">—</strong><small>mm/h</small></div>
+            <div><span>Time of concentration</span><strong id="driverTc">—</strong><small>min</small></div>
+          </div>
+          <div class="formula-line">Qp = C × I × A(ha) / 360</div>
+        </article>
+      </div>
+
+      <div id="warnings" class="warnings"></div>
+    </section>
+
+    <section id="comparison" class="section">
+      <div class="section-heading">
+        <div><span class="step">STEP 3</span><h2>Compare methods</h2><p>See the main method beside empirical alternatives. Event and annual estimates are kept clearly separated.</p></div>
+      </div>
+
+      <div class="grid two">
+        <article class="card">
+          <div class="card-head"><h3>Event runoff volume methods</h3><span class="badge">m³</span></div>
+          <div id="volumeBars" class="bar-list"></div>
+          <div class="table-wrap"><table class="compare-table"><thead><tr><th>Method</th><th>Depth (mm)</th><th>Volume (m³)</th><th>Use</th></tr></thead><tbody id="volumeCompareBody"></tbody></table></div>
+          <div class="annual-callout"><span>Binnie annual runoff</span><strong id="binnieAnnual">—</strong><small>m³/year estimate</small></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head"><h3>Peak runoff methods</h3><span class="badge">m³/s</span></div>
+          <div id="peakBars" class="bar-list"></div>
+          <div class="table-wrap"><table class="compare-table"><thead><tr><th>Method</th><th>Peak flow</th><th>Role</th></tr></thead><tbody id="peakCompareBody"></tbody></table></div>
+          <p class="hint">Empirical peak-flow formulas are regional checks, not automatic replacements for the selected design method.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="report" class="section soft-bg">
+      <div class="section-heading">
+        <div><span class="step">STEP 4</span><h2>Client summary</h2><p>A simple, non-technical summary ready for printing or saving as PDF.</p></div>
+        <button id="clientPdf2" class="btn">Create client PDF</button>
+      </div>
+
+      <article id="clientSummary" class="client-summary">
+        <div class="client-brand-row">
+          <div><h3 id="reportProject">Runoff Assessment</h3><p id="reportSite">—</p></div>
+          <div class="prepared"><strong>Kaushal Gadariya</strong><br/>Soil &amp; Water Conservation Engineer</div>
+        </div>
+        <div class="client-kpis">
+          <div><span>Catchment area</span><strong id="reportArea">—</strong><small>ha</small></div>
+          <div><span>Event rainfall</span><strong id="reportRain">—</strong><small>mm</small></div>
+          <div><span>Runoff volume</span><strong id="reportVolume">—</strong><small>m³</small></div>
+          <div><span>Peak runoff</span><strong id="reportPeak">—</strong><small>m³/s</small></div>
+        </div>
+        <div class="summary-grid">
+          <div><h4>Runoff volume result</h4><p id="reportVolumeText">—</p></div>
+          <div><h4>Peak runoff result</h4><p id="reportPeakText">—</p></div>
+        </div>
+        <div class="client-methods"><h4>Method comparison</h4><div id="reportMethodBars" class="bar-list compact-bars"></div></div>
+        <div class="report-note"><strong>Basis:</strong> CGWB Manual on Artificial Recharge of Ground Water (2007). Results are calculation aids and should be used with site-specific rainfall, field verification and applicable engineering design criteria.</div>
       </article>
-      <article class="card"><div class="card-title"><h2>Table 4.15 — Rational runoff coefficient C</h2><span class="badge">India</span></div><div id="rationalRef" class="table-wrap"></div></article>
-      <article class="card"><div class="card-title"><h2>Table 4.14 — Curve Numbers</h2><span class="badge">Condition II</span></div><div id="cnRef" class="table-wrap"></div></article>
     </section>
   </main>
 
   <footer>
-    <p><strong>Kaushal Gadariya</strong> · Soil &amp; Water Conservation Engineer</p>
-    <p><strong>Engineering note:</strong> This is a calculation aid. Final design should use site investigation, approved project criteria, competent engineering review, and the required current standards/regulations.</p>
+    <strong>Kaushal Gadariya</strong> · Soil &amp; Water Conservation Engineer · CGWB Manual Based Runoff Dashboard
   </footer>
 
-  <script src="data.js"></script><script src="calc.js"></script><script src="app.js"></script>
+  <script src="data.js"></script>
+  <script src="calc.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
