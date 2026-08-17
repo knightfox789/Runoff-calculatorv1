@@ -1,0 +1,10 @@
+{
+  "name": "cgwb-runoff-web-tool",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Static runoff-volume and peak-runoff calculator based on the CGWB Manual on Artificial Recharge of Ground Water (2007).",
+  "scripts": {
+    "test": "node tests/calc.test.js",
+    "serve": "python -m http.server 8000"
+  }
+}
