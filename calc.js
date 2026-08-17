@@ -100,19 +100,11 @@
     return {percent:pct,depth,volume:depth===null || A===null?null:depthAreaToVolume(depth,A)};
   }
 
-
-  function kirpichTc(lengthM, elevationDiffM) {
-    const L=num(lengthM), H=num(elevationDiffM);
-    if (!L || !H || L<=0 || H<=0) return {slope:null,Tc:null};
-    const slope=H/L;
-    const Tc=0.01947*Math.pow(L,0.77)*Math.pow(slope,-0.385);
-    return {slope,Tc};
-  }
-
   function rationalPeak({data, lengthM, elevationDiffM, rainfallPairs, zones}) {
     const L=num(lengthM), H=num(elevationDiffM);
     if (!L || !H || L<=0 || H<=0) return {slope:null,Tc:null,rainfallDepth:null,intensity:null,weightedC:null,areaHa:null,peak:null,clampedRainfall:false};
-    const {slope,Tc}=kirpichTc(L,H);
+    const slope=H/L;
+    const Tc=0.01947*Math.pow(L,0.77)*Math.pow(slope,-0.385);
     const interp=linearInterpolate(rainfallPairs,Tc,true);
     const rainfallDepth=interp.value;
     const intensity=rainfallDepth===null?null:rainfallDepth*60/Tc;
@@ -164,6 +156,6 @@
   return {
     linearInterpolate,calcAMC,cnValue,rationalCValue,runoffFromCN,cnRunoff,coefficientRunoff,
     barlowRunoff,strangeRunoff,binnieRunoff,rationalPeak,rationalPeakFromIntensity,empiricalPeaks,
-    treatmentScenario,depthAreaToVolume,haToKm2,kirpichTc,round
+    treatmentScenario,depthAreaToVolume,haToKm2,round
   };
 });
